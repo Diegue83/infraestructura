@@ -1,0 +1,10 @@
+---
+# Configuración de la VM creada por Terraform:
+#   1. docker      → instala Docker Engine y el plugin compose
+#   2. despliegue  → copia el stack (app + monitoreo), genera .env y levanta los servicios
+- name: Configurar y desplegar el circuito DevOps en la VM de Azure
+  hosts: gestor
+  become: true
+  roles:
+    - docker
+    - despliegue

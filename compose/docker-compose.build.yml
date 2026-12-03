@@ -1,0 +1,10 @@
+# Override para desarrollo local: construye las imágenes desde los repositorios hermanos.
+services:
+  backend:
+    image: microserviciobackend:local
+    build:
+      context: ${BACKEND_SRC:-../../Ejercicio5MyAPIGestor}
+  frontend:
+    image: microserviciofrontend:local
+    build:
+      context: ${FRONTEND_SRC:-../../Ejercicio5Cliente}

@@ -1,0 +1,90 @@
+# Stack de monitoreo y observabilidad. Se combina con compose/docker-compose.yml
+# mediante COMPOSE_FILE (definido en .env por Ansible), así ambos forman el proyecto "gestor".
+services:
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-datos:/prometheus
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend, frontend, monitoreo]
+
+  node-exporter:
+    image: prom/node-exporter:v1.12.1
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    security_opt: ["no-new-privileges:true"]
+    networks: [monitoreo]
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    restart: unless-stopped
+    # cAdvisor necesita acceso privilegiado de solo lectura al host para medir contenedores
+    privileged: true
+    devices: ["/dev/kmsg"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks: [monitoreo]
+
+  loki:
+    image: grafana/loki:3.6.10
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-datos:/loki
+    security_opt: ["no-new-privileges:true"]
+    networks: [monitoreo]
+
+  promtail:
+    image: grafana/promtail:3.6.10
+    restart: unless-stopped
+    command: ["-config.file=/etc/promtail/promtail.yml"]
+    volumes:
+      - ../monitoring/loki/promtail.yml:/etc/promtail/promtail.yml:ro
+      # Lectura de logs de los contenedores mediante la API de Docker
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    security_opt: ["no-new-privileges:true"]
+    networks: [monitoreo]
+
+  grafana:
+    image: grafana/grafana:12.4.13
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Definir GRAFANA_ADMIN_PASSWORD en .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # Acceso de solo lectura sin iniciar sesión (demostración y evidencias)
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gestor-devops.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-datos:/var/lib/grafana
+    depends_on: [prometheus, loki]
+    ports:
+      - "3000:3000"
+    security_opt: ["no-new-privileges:true"]
+    networks: [monitoreo]
+
+volumes:
+  prometheus-datos:
+  loki-datos:
+  grafana-datos:
+
+networks:
+  monitoreo:

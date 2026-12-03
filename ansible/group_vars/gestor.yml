@@ -1,0 +1,13 @@
+---
+ruta_app: /opt/gestor
+# Carpeta local con el dump inicial de la base de datos (repositorio del backend)
+ruta_db_local: "{{ playbook_dir }}/../../Ejercicio5MyAPIGestor/db"
+
+imagen_backend: ghcr.io/diegue83/microserviciobackend:latest
+imagen_frontend: ghcr.io/diegue83/microserviciofrontend:latest
+
+# Verificación posterior al despliegue
+verificaciones:
+  - { nombre: backend, url: "http://localhost:8081/actuator/health" }
+  - { nombre: frontend, url: "http://localhost:8080/actuator/health" }
+  - { nombre: grafana, url: "http://localhost:3000/api/health" }

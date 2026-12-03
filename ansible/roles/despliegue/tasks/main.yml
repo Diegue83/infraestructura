@@ -1,0 +1,85 @@
+---
+- name: Directorio de la aplicación
+  ansible.builtin.file:
+    path: "{{ ruta_app }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0755"
+
+- name: Copiar definición del stack (compose de la app y monitoreo)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../{{ item }}"
+    dest: "{{ ruta_app }}/"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: u=rwX,g=rX,o=rX
+    directory_mode: "0755"
+  loop: [compose, monitoring]
+  register: stack_copiado
+
+- name: Copiar dump inicial de la base de datos
+  ansible.builtin.copy:
+    src: "{{ ruta_db_local }}/"
+    dest: "{{ ruta_app }}/db/"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Archivo .env con secretos generados en la VM (solo la primera vez)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ ruta_app }}/compose/.env"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+    force: false
+
+- name: Parámetros no secretos de .env
+  ansible.builtin.lineinfile:
+    path: "{{ ruta_app }}/compose/.env"
+    regexp: "^{{ item.clave }}="
+    line: "{{ item.clave }}={{ item.valor }}"
+  loop:
+    - { clave: COMPOSE_FILE, valor: "docker-compose.yml:../monitoring/docker-compose.monitoring.yml" }
+    - { clave: DB_INIT_DIR, valor: "../db" }
+  loop_control:
+    label: "{{ item.clave }}"
+
+- name: Levantar el stack
+  ansible.builtin.command:
+    cmd: docker compose up -d --pull missing --remove-orphans
+    chdir: "{{ ruta_app }}/compose"
+  register: compose_up
+  changed_when: compose_up.stderr is search('Creat|Recreat|Start|Pull')
+
+- name: Recargar configuración de monitoreo si cambió
+  ansible.builtin.command:
+    cmd: docker compose restart prometheus grafana loki promtail
+    chdir: "{{ ruta_app }}/compose"
+  when: stack_copiado.changed and not compose_up.changed
+  changed_when: true
+
+- name: Verificar salud de los servicios
+  ansible.builtin.uri:
+    url: "{{ item.url }}"
+    return_content: true
+  register: salud
+  until: salud.status == 200
+  retries: 30
+  delay: 10
+  loop: "{{ verificaciones }}"
+  loop_control:
+    label: "{{ item.nombre }}"
+
+- name: Estado de los contenedores
+  ansible.builtin.command:
+    cmd: docker compose ps --format "table {{ '{{' }}.Name{{ '}}' }}\t{{ '{{' }}.Image{{ '}}' }}\t{{ '{{' }}.Status{{ '}}' }}"
+    chdir: "{{ ruta_app }}/compose"
+  register: compose_ps
+  changed_when: false
+
+- name: Resumen
+  ansible.builtin.debug:
+    msg: "{{ compose_ps.stdout_lines }}"

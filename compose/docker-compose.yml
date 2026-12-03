@@ -1,0 +1,63 @@
+# Stack de la aplicación: MariaDB + API (backend) + cliente web (frontend).
+# Las imágenes se publican en GHCR desde el pipeline de CI de cada microservicio.
+# Uso local con imágenes compiladas en la máquina:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+name: gestor
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Definir DB_ROOT_PASSWORD en .env}
+      MARIADB_DATABASE: dbgestor
+      MARIADB_USER: ${DB_USER:-gestor}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Definir DB_PASSWORD en .env}
+    volumes:
+      - mariadb-datos:/var/lib/mysql
+      # El dump solo se carga la primera vez (volumen vacío)
+      - ${DB_INIT_DIR:-./db}:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/diegue83/microserviciobackend:latest}
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mariadb://mariadb:3306/dbgestor
+      DB_USER: ${DB_USER:-gestor}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JAVA_OPTS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend, frontend]
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/diegue83/microserviciofrontend:latest}
+    restart: unless-stopped
+    environment:
+      API_URL: http://backend:8081
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    security_opt: ["no-new-privileges:true"]
+    networks: [frontend]
+
+volumes:
+  mariadb-datos:
+
+networks:
+  backend:
+  frontend:

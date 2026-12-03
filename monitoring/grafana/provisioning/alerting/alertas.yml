@@ -1,0 +1,151 @@
+apiVersion: 1
+
+# Alertas gestionadas por Grafana (definidas como código)
+groups:
+  - orgId: 1
+    name: gestor-disponibilidad
+    folder: Gestor DevOps
+    interval: 30s
+    rules:
+      - uid: servicio-caido
+        title: Servicio caído
+        condition: C
+        for: 1m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severidad: critica
+        annotations:
+          summary: "El servicio {{ $labels.job }} no responde a Prometheus"
+          description: "up == 0 durante más de 1 minuto. Revisar el contenedor y sus logs en Loki."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              expr: up{job=~"backend|frontend"}
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+
+      - uid: errores-5xx
+        title: Tasa de errores 5xx alta
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidad: alta
+        annotations:
+          summary: "Más del 5 % de las peticiones de {{ $labels.job }} responden 5xx"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: >
+                sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+                / clamp_min(sum by (job) (rate(http_server_requests_seconds_count[5m])), 0.001)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+
+      - uid: latencia-p95
+        title: Latencia p95 alta
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidad: media
+        annotations:
+          summary: "La latencia p95 de {{ $labels.job }} supera 1 s"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+
+  - orgId: 1
+    name: gestor-recursos
+    folder: Gestor DevOps
+    interval: 30s
+    rules:
+      - uid: cpu-alta
+        title: CPU del host alta
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidad: media
+        annotations:
+          summary: "CPU de la VM por encima del 85 % durante 5 minutos"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[2m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+
+      - uid: memoria-alta
+        title: Memoria del host alta
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidad: media
+        annotations:
+          summary: "Memoria de la VM por encima del 90 %"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [90] }
