@@ -26,7 +26,7 @@ services:
     networks: [monitoreo]
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    image: ghcr.io/google/cadvisor:v0.60.6
     restart: unless-stopped
     # cAdvisor necesita acceso privilegiado de solo lectura al host para medir contenedores
     privileged: true

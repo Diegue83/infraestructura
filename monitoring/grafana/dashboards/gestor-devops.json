@@ -257,7 +257,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(http_server_requests_seconds_count{status=~\"5..\",uri!~\"/actuator.*\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[5m])), 0.001)",
+          "expr": "(sum(rate(http_server_requests_seconds_count{status=~\"5..\",uri!~\"/actuator.*\"}[5m])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[5m])), 0.001)",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -460,8 +460,8 @@
       },
       "targets": [
         {
-          "expr": "sum by (job, uri) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m]))",
-          "legendFormat": "{{job}} {{uri}}",
+          "expr": "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m])) or on() vector(0)",
+          "legendFormat": "{{job}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -526,7 +526,7 @@
     },
     {
       "id": 15,
-      "title": "Pausas de GC",
+      "title": "Tiempo en recolección de basura (GC)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -552,7 +552,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "percentunit"
         },
         "overrides": []
       },
