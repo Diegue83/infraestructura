@@ -105,8 +105,13 @@ jobs:
           SSH_KEY: ${{ secrets.VM_SSH_KEY }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy  # quita CR si el secreto se cargó desde Windows
+          # Normaliza el secreto si se cargó desde Windows: quita CR y BOM UTF-8
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' | sed '1s/^\xEF\xBB\xBF//' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
+          # Diagnóstico sin exponer la llave: líneas, bytes, encabezado y huella pública
+          echo "líneas: $(wc -l < ~/.ssh/id_deploy), bytes: $(wc -c < ~/.ssh/id_deploy)"
+          head -1 ~/.ssh/id_deploy | cut -c1-35
+          ssh-keygen -lf ~/.ssh/id_deploy
 
       - name: Verificar sintaxis
         working-directory: infraestructura/ansible
