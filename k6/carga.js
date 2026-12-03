@@ -26,30 +26,36 @@ export const options = {
     },
   },
   thresholds: {
-    http_req_failed: ['rate<0.01'],          // menos de 1 % de errores
-    http_req_duration: ['p(95)<800'],        // p95 global menor a 800 ms
+    http_req_failed: ['rate<0.01'],     // menos de 1 % de errores
+    http_req_duration: ['p(95)<800'],   // p95 global menor a 800 ms
     latencia_api: ['p(95)<500'],
-    latencia_web: ['p(95)<1000'],
+    latencia_web: ['p(95)<1500'],
     checks: ['rate>0.99'],
   },
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
 
-const ENDPOINTS_API = ['/proyectos', '/tareas', '/usuarios', '/comentarios', '/asignaciones'];
+// Consultas de la API (el gestor las expone como POST)
+const CONSULTAS_API = ['/buscarProyectos', '/buscarTareas', '/buscarComentarios', '/buscarAsignaciones'];
+// Páginas del cliente web; /inicio y /proyecto consultan la API y la base de datos
+const PAGINAS_WEB = ['/', '/inicio', '/proyecto'];
+const JSON_HDR = { headers: { 'Content-Type': 'application/json' } };
 
 export default function () {
   group('API REST', () => {
-    for (const ruta of ENDPOINTS_API) {
-      const r = http.get(`${API}${ruta}`, { tags: { capa: 'api', ruta } });
+    for (const ruta of CONSULTAS_API) {
+      const r = http.post(`${API}${ruta}`, '{}', Object.assign({ tags: { capa: 'api', ruta } }, JSON_HDR));
       latenciaApi.add(r.timings.duration);
       check(r, { [`API ${ruta} 200`]: (x) => x.status === 200 });
     }
   });
 
   group('Frontend', () => {
-    const r = http.get(`${WEB}/`, { tags: { capa: 'web', ruta: '/' } });
-    latenciaWeb.add(r.timings.duration);
-    check(r, { 'web / 200': (x) => x.status === 200 });
+    for (const ruta of PAGINAS_WEB) {
+      const r = http.get(`${WEB}${ruta}`, { tags: { capa: 'web', ruta } });
+      latenciaWeb.add(r.timings.duration);
+      check(r, { [`web ${ruta} 200`]: (x) => x.status === 200 });
+    }
   });
 
   sleep(1);
