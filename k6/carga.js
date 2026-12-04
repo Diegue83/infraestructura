@@ -18,8 +18,10 @@ export const options = {
       startVUs: 0,
       stages: [
         { duration: '1m', target: 10 },  // calentamiento
-        { duration: '1m', target: 20 },  // subida a la carga objetivo
-        { duration: '3m', target: 20 },  // carga sostenida
+        { duration: '1m', target: 50 },  // subida a la carga objetivo
+        { duration: '3m', target: 50 },  // carga sostenida
+        { duration: '3m', target: 100 }, // subida a la carga máxima
+        { duration: '3m', target: 100 }, // carga máxima sostenida
         { duration: '30s', target: 0 },  // bajada
       ],
       gracefulRampDown: '15s',
